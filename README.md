@@ -2,87 +2,61 @@
 
 Let Claude drive **Adobe Premiere Pro** and **After Effects** for you. You describe what you want in Claude Desktop ("cut the sequence at 12 seconds", "punch in on every other clip inside my In/Out range"), and Claude does it in your open project.
 
-It is a small [MCP](https://modelcontextprotocol.io) server plus a CEP panel that runs inside the Adobe apps and executes ExtendScript on Claude's behalf.
+It consists of a small [MCP](https://modelcontextprotocol.io) server (packaged as a Claude Desktop extension) and a panel that runs inside the Adobe apps and executes ExtendScript on Claude's behalf.
 
 > **Status:** works with Premiere Pro. After Effects tools are included but less tested. Expect rough edges and please open an issue if something breaks.
 
-## How it works
-
-```
-Claude Desktop ⇄ MCP server (Node, stdio) ⇄ WebSocket 127.0.0.1:8765 ⇄ CEP panel in Premiere / After Effects ⇄ ExtendScript
-```
-
-- The **panel** ("Claude Bridge") detects which host it runs in (`PPRO` or `AEFT`) and connects to the server. You can have both apps open at once.
-- The **server** exposes MCP tools and forwards each call to the right app.
-- Everything stays on your machine. The server listens on `127.0.0.1` only.
-
-## Requirements
-
-- Premiere Pro 2020 or newer and/or After Effects 2020 or newer (CEP runtime 9+)
-- [Claude Desktop](https://claude.ai/download) (it ships its own Node, so you don't need to install Node to use the packaged extension)
-- Windows or macOS
-
-## Repository layout
+## Repository contents
 
 ```
 .
-├── panel/                    CEP extension (Premiere + After Effects)
-│   ├── CSXS/manifest.xml
-│   ├── index.html
-│   ├── main.js               WebSocket client, runs ExtendScript
-│   └── host.jsx              ExtendScript helpers
-├── mcpb/                     MCP server, packaged as a Claude Desktop extension
-│   ├── manifest.json
-│   ├── package.json
-│   └── server/index.js
-├── install-windows.bat
+├── claude-bridge.mcpb        MCP server, one-click extension for Claude Desktop
+├── panel/                    Panel for Premiere Pro + After Effects
+├── install-windows.bat       Panel installer (Windows)
 ├── uninstall-windows.bat
-├── install-mac.command
+├── install-mac.command       Panel installer (macOS)
 ├── uninstall-mac.command
+├── LICENSE
 └── README.md
 ```
 
+## Requirements
+
+- Premiere Pro and/or After Effects 2020 or newer
+- [Claude Desktop](https://claude.ai/download)
+- Windows or macOS
+
 ## Installation
 
-### 1. Install the panel (once per computer / OS user)
-
-Close Premiere and After Effects first.
+**1. Install the panel.** Close Premiere / After Effects, then run the installer for your system:
 
 - **Windows:** double-click `install-windows.bat`
 - **macOS:** run `install-mac.command`
 
-The installer sets `PlayerDebugMode` (needed for unsigned CEP extensions) and copies `panel/` to:
+**2. Install the MCP server.** Double-click `claude-bridge.mcpb`, confirm in Claude Desktop, and restart Claude Desktop.
 
-- Windows: `%APPDATA%\Adobe\CEP\extensions\com.claude.bridge`
-- macOS: `~/Library/Application Support/Adobe/CEP/extensions/com.claude.bridge`
+That's it. Do this once per computer (and once per OS user account).
 
-**macOS Gatekeeper:** if macOS refuses to open the script, click *Done* (not *Move to Trash*), then go to *System Settings → Privacy & Security* and click *Open Anyway*. Or run this in Terminal from the repo folder:
+**macOS note:** if macOS refuses to open `install-mac.command`, click *Done* (not *Move to Trash*), then open *System Settings → Privacy & Security* and click *Open Anyway*. Or run this in Terminal from the repo folder:
 
 ```bash
 xattr -dr com.apple.quarantine . && bash install-mac.command
 ```
 
-### 2. Install the MCP server in Claude Desktop
+## Usage
 
-Build the extension (or download `claude-bridge.mcpb` from the Releases page):
-
-```bash
-cd mcpb
-npm install --omit=dev
-zip -r ../claude-bridge.mcpb manifest.json package.json server node_modules
-```
-
-Double-click `claude-bridge.mcpb` (or *Settings → Extensions → Install Extension*), confirm, and restart Claude Desktop.
-
-### 3. Connect
+Every time:
 
 1. Start Claude Desktop.
-2. Start Premiere Pro / After Effects, open a project, then open **Window → Extensions → Claude Bridge**. The panel should say *połączono z MCP* (connected).
-3. In a Claude Desktop chat, ask: *"check bridge_status"*.
+2. Start Premiere Pro / After Effects, open your project, then open **Window → Extensions → Claude Bridge**. The panel should show a green *połączono z MCP* (connected) message.
+3. In a Claude Desktop chat, ask Claude what to do, e.g. *"check bridge_status"* to confirm the connection.
 
-Tip: dock the panel and save your workspace so it opens with the app.
+Tips:
 
-The order doesn't matter. The panel retries every 2 seconds until the server is up.
+- Dock the panel and save your workspace so it opens with the app.
+- The startup order doesn't matter. The panel retries every 2 seconds until the server is up.
+- You can have Premiere and After Effects open at the same time.
+- Use Claude Desktop (not the browser version), because only the desktop app can reach the local server.
 
 ## Tools
 
@@ -118,20 +92,30 @@ Anything not covered by a dedicated tool can be done through `premiere_eval` / `
 - "Add a marker at 01:30 called 'B-roll starts here'."
 - "Create a 1920x1080, 30 fps, 10 second comp called 'Lower third' and add a text layer."
 
-## Limitations and notes
+## How it works
 
-- **CEP is deprecated by Adobe** in favour of UXP. It still works in current Premiere and After Effects, but may stop working in a future version.
-- **Unsigned extension:** the installers enable `PlayerDebugMode`. Signing the panel as a ZXP would avoid that and is a possible future improvement.
+```
+Claude Desktop ⇄ MCP server (stdio) ⇄ WebSocket 127.0.0.1:8765 ⇄ panel in Premiere / After Effects ⇄ ExtendScript
+```
+
+The panel detects which app it runs in and connects to the server, which forwards each tool call to the right app. Everything stays on your machine; the server listens on `127.0.0.1` only. `claude-bridge.mcpb` is a regular zip archive, so you can unpack it to read the server code (`server/index.js`).
+
+## Limitations
+
+- The panel uses Adobe's **CEP**, which Adobe has deprecated in favour of UXP. It works in current versions but may stop working in a future one.
+- The installers enable `PlayerDebugMode`, which is required for unsigned CEP panels.
 - `premiere_cut_at` relies on the undocumented QE DOM and may behave differently between versions.
-- Premiere ExtendScript has no JSON object, so `host.jsx` includes a small serializer.
 - Panel UI text is currently in Polish.
 
 ## Security
 
-- `premiere_eval` and `ae_eval` execute arbitrary scripts inside your Adobe app, with the app's file access. Only use this with a Claude account and prompts you trust.
-- The WebSocket server binds to `127.0.0.1`, so it is not reachable from other machines.
+- `premiere_eval` and `ae_eval` execute arbitrary scripts inside your Adobe app, with the app's file access.
 - **Back up your project before letting Claude edit it.**
 
 ## Uninstall
 
 Run `uninstall-windows.bat` or `uninstall-mac.command`, and remove the extension in Claude Desktop (*Settings → Extensions*).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
