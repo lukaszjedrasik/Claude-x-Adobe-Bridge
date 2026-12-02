@@ -1,4 +1,4 @@
-# Claude x Adobe Bridge
+# Claude x Adobe MCP Bridge
 
 Let Claude drive **Adobe Premiere Pro** and **After Effects** for you. You describe what you want in Claude Desktop ("cut the sequence at 12 seconds", "punch in on every other clip inside my In/Out range"), and Claude does it in your open project.
 
